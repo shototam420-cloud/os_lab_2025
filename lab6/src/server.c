@@ -1,196 +1,142 @@
-#include <limits.h>
-#include <stdbool.h>
+#define _POSIX_C_SOURCE 200809L
+#include "common.h"
+
+#include <errno.h>
+#include <inttypes.h>
+#include <netinet/in.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
-#include <getopt.h>
-#include <netinet/in.h>
-#include <netinet/ip.h>
-#include <sys/socket.h>
-#include <sys/types.h>
+enum { MAX_THREADS = 256 };
 
-#include "pthread.h"
-
-struct FactorialArgs {
-  uint64_t begin;
-  uint64_t end;
+typedef struct {
+  Range range;
   uint64_t mod;
-};
+  uint64_t result;
+} Worker;
 
-uint64_t MultModulo(uint64_t a, uint64_t b, uint64_t mod) {
-  uint64_t result = 0;
-  a = a % mod;
-  while (b > 0) {
-    if (b % 2 == 1)
-      result = (result + a) % mod;
-    a = (a * 2) % mod;
-    b /= 2;
+static void *calculate(void *argument) {
+  Worker *worker = argument;
+  // Результат остаётся в структуре потока, переданной из handle_client.
+  worker->result = range_product(worker->range, worker->mod);
+  return NULL;
+}
+
+static void handle_client(int fd, unsigned int thread_count) {
+  Request request;
+  // Запрос содержит begin, end и mod; receive_request дочитывает все 24 байта.
+  int status = receive_request(fd, &request);
+  if (status != 1) {
+    if (status < 0)
+      fprintf(stderr, "Неполный запрос или ошибка чтения\n");
+    return;
+  }
+  if (request.mod == 0 || request.begin == 0) {
+    fprintf(stderr, "Некорректный модуль или начало диапазона\n");
+    return;
   }
 
-  return result % mod;
-}
+  pthread_t threads[MAX_THREADS];
+  Worker workers[MAX_THREADS];
+  unsigned int created = 0;
+  for (unsigned int i = 0; i < thread_count; ++i) {
+    // Делим полученный от клиента отрезок без пропусков и пересечений.
+    workers[i].range =
+        split_range(request.begin, request.end, thread_count, i);
+    workers[i].mod = request.mod;
+    // Каждый поток записывает только свой result: мьютекс не требуется.
+    int error = pthread_create(&threads[i], NULL, calculate, &workers[i]);
+    if (error != 0) {
+      fprintf(stderr, "pthread_create: %s\n", strerror(error));
+      break;
+    }
+    ++created;
+  }
 
-uint64_t Factorial(const struct FactorialArgs *args) {
-  uint64_t ans = 1;
+  uint64_t total = 1 % request.mod;
+  // Умножаем результаты только после завершения соответствующих потоков.
+  for (unsigned int i = 0; i < created; ++i) {
+    int error = pthread_join(threads[i], NULL);
+    if (error != 0) {
+      fprintf(stderr, "pthread_join: %s\n", strerror(error));
+      return;
+    }
+    total = multiply_mod(total, workers[i].result, request.mod);
+  }
+  if (created != thread_count)
+    return;
 
-  // TODO: your code here
-
-  return ans;
-}
-
-void *ThreadFactorial(void *args) {
-  struct FactorialArgs *fargs = (struct FactorialArgs *)args;
-  return (void *)(uint64_t *)Factorial(fargs);
+  printf("[%" PRIu64 ", %" PRIu64 "] mod %" PRIu64 " = %" PRIu64 "\n",
+         request.begin, request.end, request.mod, total);
+  if (!send_result(fd, total))
+    perror("send");
 }
 
 int main(int argc, char **argv) {
-  int tnum = -1;
-  int port = -1;
-
-  while (true) {
-    int current_optind = optind ? optind : 1;
-
-    static struct option options[] = {{"port", required_argument, 0, 0},
-                                      {"tnum", required_argument, 0, 0},
-                                      {0, 0, 0, 0}};
-
-    int option_index = 0;
-    int c = getopt_long(argc, argv, "", options, &option_index);
-
-    if (c == -1)
-      break;
-
-    switch (c) {
-    case 0: {
-      switch (option_index) {
-      case 0:
-        port = atoi(optarg);
-        // TODO: your code here
-        break;
-      case 1:
-        tnum = atoi(optarg);
-        // TODO: your code here
-        break;
-      default:
-        printf("Index %d is out of options\n", option_index);
+  uint64_t port = 0;
+  uint64_t threads = 0;
+  for (int i = 1; i < argc; ++i) {
+    if (i + 1 >= argc) {
+      fprintf(stderr, "Использование: %s --port 20001 --tnum 4\n", argv[0]);
+      return 1;
+    }
+    if (strcmp(argv[i], "--port") == 0) {
+      if (!parse_u64(argv[++i], &port) || port == 0 || port > 65535) {
+        fprintf(stderr, "Порт должен быть от 1 до 65535\n");
+        return 1;
       }
-    } break;
-
-    case '?':
-      printf("Unknown argument\n");
-      break;
-    default:
-      fprintf(stderr, "getopt returned character code 0%o?\n", c);
+    } else if (strcmp(argv[i], "--tnum") == 0) {
+      if (!parse_u64(argv[++i], &threads) || threads == 0 ||
+          threads > MAX_THREADS) {
+        fprintf(stderr, "Число потоков должно быть от 1 до %d\n", MAX_THREADS);
+        return 1;
+      }
+    } else {
+      fprintf(stderr, "Неизвестный аргумент: %s\n", argv[i]);
+      return 1;
     }
   }
-
-  if (port == -1 || tnum == -1) {
-    fprintf(stderr, "Using: %s --port 20001 --tnum 4\n", argv[0]);
+  if (port == 0 || threads == 0) {
+    fprintf(stderr, "Использование: %s --port 20001 --tnum 4\n", argv[0]);
     return 1;
   }
 
-  int server_fd = socket(AF_INET, SOCK_STREAM, 0);
-  if (server_fd < 0) {
-    fprintf(stderr, "Can not create server socket!");
+  int listener = socket(AF_INET, SOCK_STREAM, 0);
+  if (listener < 0) {
+    perror("socket");
     return 1;
   }
-
-  struct sockaddr_in server;
-  server.sin_family = AF_INET;
-  server.sin_port = htons((uint16_t)port);
-  server.sin_addr.s_addr = htonl(INADDR_ANY);
-
-  int opt_val = 1;
-  setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &opt_val, sizeof(opt_val));
-
-  int err = bind(server_fd, (struct sockaddr *)&server, sizeof(server));
-  if (err < 0) {
-    fprintf(stderr, "Can not bind to socket!");
+  int reuse = 1;
+  // Разрешаем быстро занять тот же порт после перезапуска сервера.
+  if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0)
+    perror("setsockopt");
+  struct sockaddr_in address = {0};
+  address.sin_family = AF_INET;
+  // INADDR_ANY принимает подключения через любой локальный IPv4-интерфейс.
+  address.sin_addr.s_addr = htonl(INADDR_ANY);
+  address.sin_port = htons((uint16_t)port);
+  if (bind(listener, (struct sockaddr *)&address, sizeof(address)) < 0 ||
+      listen(listener, 128) < 0) {
+    perror("bind/listen");
+    close(listener);
     return 1;
   }
+  printf("Сервер слушает порт %" PRIu64 "\n", port);
+  fflush(stdout);
 
-  err = listen(server_fd, 128);
-  if (err < 0) {
-    fprintf(stderr, "Could not listen on socket\n");
-    return 1;
-  }
-
-  printf("Server listening at %d\n", port);
-
-  while (true) {
-    struct sockaddr_in client;
-    socklen_t client_len = sizeof(client);
-    int client_fd = accept(server_fd, (struct sockaddr *)&client, &client_len);
-
-    if (client_fd < 0) {
-      fprintf(stderr, "Could not establish new connection\n");
+  for (;;) {
+    // accept даёт новый сокет клиента; listener остаётся для следующих.
+    int client = accept(listener, NULL, NULL);
+    if (client < 0) {
+      if (errno != EINTR)
+        perror("accept");
       continue;
     }
-
-    while (true) {
-      unsigned int buffer_size = sizeof(uint64_t) * 3;
-      char from_client[buffer_size];
-      int read = recv(client_fd, from_client, buffer_size, 0);
-
-      if (!read)
-        break;
-      if (read < 0) {
-        fprintf(stderr, "Client read failed\n");
-        break;
-      }
-      if (read < buffer_size) {
-        fprintf(stderr, "Client send wrong data format\n");
-        break;
-      }
-
-      pthread_t threads[tnum];
-
-      uint64_t begin = 0;
-      uint64_t end = 0;
-      uint64_t mod = 0;
-      memcpy(&begin, from_client, sizeof(uint64_t));
-      memcpy(&end, from_client + sizeof(uint64_t), sizeof(uint64_t));
-      memcpy(&mod, from_client + 2 * sizeof(uint64_t), sizeof(uint64_t));
-
-      fprintf(stdout, "Receive: %llu %llu %llu\n", begin, end, mod);
-
-      struct FactorialArgs args[tnum];
-      for (uint32_t i = 0; i < tnum; i++) {
-        // TODO: parallel somehow
-        args[i].begin = 1;
-        args[i].end = 1;
-        args[i].mod = mod;
-
-        if (pthread_create(&threads[i], NULL, ThreadFactorial,
-                           (void *)&args[i])) {
-          printf("Error: pthread_create failed!\n");
-          return 1;
-        }
-      }
-
-      uint64_t total = 1;
-      for (uint32_t i = 0; i < tnum; i++) {
-        uint64_t result = 0;
-        pthread_join(threads[i], (void **)&result);
-        total = MultModulo(total, result, mod);
-      }
-
-      printf("Total: %llu\n", total);
-
-      char buffer[sizeof(total)];
-      memcpy(buffer, &total, sizeof(total));
-      err = send(client_fd, buffer, sizeof(total), 0);
-      if (err < 0) {
-        fprintf(stderr, "Can't send data to client\n");
-        break;
-      }
-    }
-
-    shutdown(client_fd, SHUT_RDWR);
-    close(client_fd);
+    handle_client(client, (unsigned int)threads);
+    close(client);
   }
-
-  return 0;
 }

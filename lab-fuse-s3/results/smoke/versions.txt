@@ -1,0 +1,10 @@
+Sun Nov 29 15:41:47 UTC 2026
+Linux 06d4dfdb1054 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64 GNU/Linux
+Amazon Simple Storage Service File System V1.90 (commit:unknown) with GnuTLS(gcrypt)
+Copyright (C) 2010 Randy Rizun <rrizun@gmail.com>
+License GPL2: GNU GPL version 2 <https://gnu.org/licenses/gpl.html>
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+endpoint=http://minio:9000
+client=Go, direct HTTP SigV4
+profile=smoke

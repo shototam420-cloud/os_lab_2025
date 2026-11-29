@@ -1,0 +1,7 @@
+tool,workload,workers,observed
+s3fs,B6,1,emulated by object rewrite
+s3fs,B7,1,supported
+goofys,B6,1,unsupported
+goofys,B7,1,supported
+api,B6,1,unsupported
+api,B7,1,supported

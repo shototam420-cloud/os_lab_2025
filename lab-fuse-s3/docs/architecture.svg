@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="470" viewBox="0 0 960 470">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0l10 5-10 5z" fill="#477291"/></marker></defs>
+<rect width="960" height="470" fill="#f4f8fc"/>
+<text x="32" y="44" font-family="sans-serif" font-size="25" fill="#15324d">MediaLab · Hybrid Storage</text>
+<g fill="none" stroke="#477291" stroke-width="2" marker-end="url(#a)">
+<path d="M200 110H247"/><path d="M410 110H486"/><path d="M570 138V204"/>
+<path d="M170 138V204"/><path d="M213 232H486"/><path d="M652 232H724"/>
+<path d="M652 110H724"/><path d="M806 204V138"/><path d="M130 262V365H285"/>
+<path d="M570 262V332H445"/><path d="M570 138V178H370V309"/>
+</g>
+<g fill="#fff" stroke="#7196ad">
+<rect x="32" y="82" width="168" height="56" rx="8"/><rect x="247" y="82" width="163" height="56" rx="8"/>
+<rect x="486" y="82" width="166" height="56" rx="8"/><rect x="724" y="82" width="166" height="56" rx="8"/>
+<rect x="32" y="204" width="181" height="58" rx="8"/><rect x="486" y="204" width="166" height="58" rx="8"/>
+<rect x="724" y="204" width="166" height="58" rx="8"/><rect x="285" y="309" width="160" height="83" rx="8"/>
+</g>
+<g font-family="sans-serif" font-size="15" fill="#15324d" text-anchor="middle">
+<text x="116" y="115">API</text><text x="328" y="115">Authentication</text>
+<text x="569" y="115">Metadata DB</text><text x="807" y="115">Backup + WAL</text>
+<text x="122" y="238">Local SSD Cache</text><text x="569" y="238">S3 Object Storage</text>
+<text x="807" y="238">Cold Tier</text><text x="365" y="344">Metrics + Audit</text>
+<text x="365" y="367" font-size="12">alerts / recovery evidence</text>
+</g>
+<text x="32" y="437" font-family="sans-serif" font-size="13" fill="#477291">Cache and object identifiers include the immutable version. The metadata DB publishes the active version.</text>
+</svg>

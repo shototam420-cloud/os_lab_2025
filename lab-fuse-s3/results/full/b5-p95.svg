@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="219" viewBox="0 0 960 219">
+<rect width="960" height="219" fill="#f5f8fc"/>
+<text x="24" y="30" fill="#14304d" font-size="21" font-weight="bold">B5. Random read</text>
+<text x="300" y="50" fill="#425a70" font-size="12">Milliseconds, p95</text>
+<text x="24" y="75" fill="#14304d" font-size="12">api · B5 · warm · workers=1</text>
+<rect x="300" y="62" width="358.38" height="16" fill="#147d91"/>
+<text x="665.38" y="75" fill="#14304d" font-size="12">1.571</text>
+<text x="24" y="99" fill="#14304d" font-size="12">api · B5 · warm · workers=4</text>
+<rect x="300" y="86" width="545.00" height="16" fill="#147d91"/>
+<text x="852.00" y="99" fill="#14304d" font-size="12">2.389</text>
+<text x="24" y="123" fill="#14304d" font-size="12">goofys · B5 · warm · workers=1</text>
+<rect x="300" y="110" width="89.89" height="16" fill="#4e70b4"/>
+<text x="396.89" y="123" fill="#14304d" font-size="12">0.394</text>
+<text x="24" y="147" fill="#14304d" font-size="12">goofys · B5 · warm · workers=4</text>
+<rect x="300" y="134" width="181.94" height="16" fill="#4e70b4"/>
+<text x="488.94" y="147" fill="#14304d" font-size="12">0.7975</text>
+<text x="24" y="171" fill="#14304d" font-size="12">s3fs · B5 · warm · workers=1</text>
+<rect x="300" y="158" width="276.34" height="16" fill="#a56433"/>
+<text x="583.34" y="171" fill="#14304d" font-size="12">1.211</text>
+<text x="24" y="195" fill="#14304d" font-size="12">s3fs · B5 · warm · workers=4</text>
+<rect x="300" y="182" width="523.37" height="16" fill="#a56433"/>
+<text x="830.37" y="195" fill="#14304d" font-size="12">2.294</text>
+</svg>

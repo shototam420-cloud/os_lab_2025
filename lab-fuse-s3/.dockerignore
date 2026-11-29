@@ -1,0 +1,10 @@
+.git
+out
+results
+docs
+README.md
+scripts/render-report.py
+.env
+*.db*
+sqlitefs
+s3bench

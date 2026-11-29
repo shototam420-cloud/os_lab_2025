@@ -1,0 +1,7 @@
+/out/
+/.env
+/sqlitefs
+/s3bench
+*.db
+*.db-shm
+*.db-wal

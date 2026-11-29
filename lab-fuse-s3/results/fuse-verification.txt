@@ -1,0 +1,14 @@
+Docker Desktop 29.4.3, Linux/amd64 on WSL2.
+Built sqlitefs and s3bench inside Docker with CGO_ENABLED=0.
+Go SQLite tests passed, including restart persistence.
+
+Container 1, temporary named volume /data:
+Mounted /mnt/sqlite with /data/sqlitefs.db.
+Verified zero permission bits, create, write, append, sparse offset, truncate,
+unlink and rmdir. Rmdir on a nonempty directory returned Directory not empty.
+Wrote a persistent file and unmounted the filesystem.
+FUSE check passed: write
+
+Container 2, same named volume:
+Mounted again and verified the persistent file's exact contents.
+FUSE check passed: read

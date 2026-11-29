@@ -1,0 +1,39 @@
+services:
+  sqlitefs:
+    build:
+      context: .
+      target: sqlitefs
+    devices:
+      - /dev/fuse:/dev/fuse
+    cap_add: [SYS_ADMIN]
+    security_opt: [apparmor:unconfined]
+    volumes:
+      - sqlite-data:/data
+  minio:
+    image: bitnamilegacy/minio:2025.4.22-debian-12-r0
+    environment:
+      MINIO_ROOT_USER: labadmin
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-local-benchmark-only}
+    volumes:
+      - object-data:/bitnami/minio/data
+  bench:
+    platform: linux/amd64
+    build:
+      context: .
+      target: bench
+    depends_on: [minio]
+    devices:
+      - /dev/fuse:/dev/fuse
+    cap_add: [SYS_ADMIN]
+    security_opt: [apparmor:unconfined]
+    environment:
+      AWS_ACCESS_KEY_ID: labadmin
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-local-benchmark-only}
+      AWS_REGION: us-east-1
+      S3_ENDPOINT: http://minio:9000
+      BENCH_PROFILE: ${BENCH_PROFILE:-full}
+    volumes:
+      - ./out:/out
+volumes:
+  sqlite-data:
+  object-data:

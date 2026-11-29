@@ -1,57 +1,51 @@
-#include <netinet/in.h>
-#include <stdio.h>
-#include <stdlib.h>
-
-#include <arpa/inet.h>
-#include <string.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <unistd.h>
-
-#define SERV_PORT 20001
-#define BUFSIZE 1024
-#define SADDR struct sockaddr
-#define SLEN sizeof(struct sockaddr_in)
+#include "net.h"
+#include <sys/time.h>
 
 int main(int argc, char **argv) {
-  int sockfd, n;
-  char sendline[BUFSIZE], recvline[BUFSIZE + 1];
-  struct sockaddr_in servaddr;
-  struct sockaddr_in cliaddr;
-
-  if (argc != 2) {
-    printf("usage: client <IPaddress of server>\n");
-    exit(1);
+  if (argc != 5) {
+    fprintf(stderr, "Использование: %s IP PORT BUFSIZE TIMEOUT_SEC\n", argv[0]);
+    return 1;
   }
+  struct sockaddr_in server = address(argv[1], number(argv[2], 65535, "PORT"));
+  size_t capacity = number(argv[3], 65507, "BUFSIZE");
+  struct timeval timeout = {.tv_sec = number(argv[4], 3600, "TIMEOUT_SEC")};
+  char buffer[capacity];
+  int fd = socket(AF_INET, SOCK_DGRAM, 0);
+  if (fd < 0)
+    fail("socket");
+  if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) < 0)
+    fail("SO_RCVTIMEO");
 
-  memset(&servaddr, 0, sizeof(servaddr));
-  servaddr.sin_family = AF_INET;
-  servaddr.sin_port = htons(SERV_PORT);
+  // Для UDP connect только задаёт адресата и фильтрует входящие ответы.
+  if (connect(fd, (struct sockaddr *)&server, sizeof(server)) < 0)
+    fail("connect UDP");
 
-  if (inet_pton(AF_INET, argv[1], &servaddr.sin_addr) < 0) {
-    perror("inet_pton problem");
-    exit(1);
-  }
-  if ((sockfd = socket(AF_INET, SOCK_DGRAM, 0)) < 0) {
-    perror("socket problem");
-    exit(1);
-  }
-
-  write(1, "Enter string\n", 13);
-
-  while ((n = read(0, sendline, BUFSIZE)) > 0) {
-    if (sendto(sockfd, sendline, n, 0, (SADDR *)&servaddr, SLEN) == -1) {
-      perror("sendto problem");
-      exit(1);
+  ssize_t n;
+  while ((n = read(STDIN_FILENO, buffer, capacity)) != 0) {
+    if (n < 0) {
+      if (errno == EINTR)
+        continue;
+      fail("stdin");
     }
-
-    if (recvfrom(sockfd, recvline, BUFSIZE, 0, NULL, NULL) == -1) {
-      perror("recvfrom problem");
-      exit(1);
+    // Один вызов send передаёт одну датаграмму.
+    if (send(fd, buffer, (size_t)n, 0) < 0)
+      fail("send");
+    ssize_t reply = recv(fd, buffer, capacity, MSG_TRUNC);
+    if (reply < 0) {
+      if (errno == EAGAIN || errno == EWOULDBLOCK)
+        fprintf(stderr, "UDP: время ожидания ответа истекло\n");
+      else
+        perror("recv UDP");
+      close(fd);
+      return 1;
     }
-
-    printf("REPLY FROM SERVER= %s\n", recvline);
+    if (reply != n) {
+      fprintf(stderr, "UDP: неверный размер ответа\n");
+      close(fd);
+      return 1;
+    }
+    output(buffer, (size_t)reply);
   }
-  close(sockfd);
+  close(fd);
+  return 0;
 }

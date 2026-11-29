@@ -1,54 +1,39 @@
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <unistd.h>
+#include "net.h"
 
-#define BUFSIZE 100
-#define SADDR struct sockaddr
-#define SIZE sizeof(struct sockaddr_in)
-
-int main(int argc, char *argv[]) {
-  int fd;
-  int nread;
-  char buf[BUFSIZE];
-  struct sockaddr_in servaddr;
-  if (argc < 3) {
-    printf("Too few arguments \n");
-    exit(1);
+int main(int argc, char **argv) {
+  if (argc != 4) {
+    fprintf(stderr, "Использование: %s IP PORT BUFSIZE\n", argv[0]);
+    return 1;
   }
+  struct sockaddr_in server = address(argv[1], number(argv[2], 65535, "PORT"));
+  size_t capacity = number(argv[3], 65536, "BUFSIZE");
+  char buffer[capacity];
+  int fd = socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0)
+    fail("socket");
+  if (connect(fd, (struct sockaddr *)&server, sizeof(server)) < 0)
+    fail("connect");
 
-  if ((fd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
-    perror("socket creating");
-    exit(1);
-  }
-
-  memset(&servaddr, 0, SIZE);
-  servaddr.sin_family = AF_INET;
-
-  if (inet_pton(AF_INET, argv[1], &servaddr.sin_addr) <= 0) {
-    perror("bad address");
-    exit(1);
-  }
-
-  servaddr.sin_port = htons(atoi(argv[2]));
-
-  if (connect(fd, (SADDR *)&servaddr, SIZE) < 0) {
-    perror("connect");
-    exit(1);
-  }
-
-  write(1, "Input message to send\n", 22);
-  while ((nread = read(0, buf, BUFSIZE)) > 0) {
-    if (write(fd, buf, nread) < 0) {
-      perror("write");
-      exit(1);
+  ssize_t n;
+  while ((n = read(STDIN_FILENO, buffer, capacity)) != 0) {
+    if (n < 0) {
+      if (errno == EINTR)
+        continue;
+      fail("stdin");
+    }
+    // TCP может принять только часть буфера. Досылаем остаток.
+    size_t sent = 0;
+    while (sent < (size_t)n) {
+      ssize_t part = send(fd, buffer + sent, (size_t)n - sent, MSG_NOSIGNAL);
+      if (part < 0 && errno == EINTR)
+        continue;
+      if (part < 0)
+        fail("send");
+      if (part == 0)
+        return 1;
+      sent += (size_t)part;
     }
   }
-
   close(fd);
-  exit(0);
+  return 0;
 }
